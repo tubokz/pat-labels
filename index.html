@@ -62,10 +62,16 @@ body{background:#fff}.no-print{display:none!important}.print-only{display:block}
 <label>QR / barcode reference (optional)</label><input id="code" oninput="updatePreview()" placeholder="Appliance ID or record reference">
 <label>QR code content</label>
 <select id="qrmode" onchange="updatePreview()">
-<option value="full">Full test record (scan to read all details, no app/internet needed)</option>
+<option value="link">Link to this tool (scan re-opens this page, pre-filled)</option>
+<option value="full">Full test record as text (readable offline, no hosting needed)</option>
 <option value="ref">Reference code only (whatever is typed above)</option>
 <option value="none">No QR code</option>
 </select>
+<div id="hostedUrlWrap">
+<label>Hosted URL of this page (required for "Link to this tool")</label>
+<input id="pageurl" oninput="onPageUrlChange()" placeholder="https://yoursite.com/pat-label.html">
+<p class="small" id="hostedUrlNote">Host this HTML file somewhere with a fixed web address (your own site, GitHub Pages, etc.), then paste that address here. It's saved in this browser so you only need to enter it once. Scanning the QR will re-open that address with this record's details in the link, and the page will auto-fill the form.</p>
+</div>
 <p class="small">"Full test record" bakes every field on this form into the QR code itself, so scanning it on a future visit shows the full result even offline — nothing is stored on a server.</p>
 <button onclick="updatePreview()">Update preview</button>
 <button onclick="window.print()">Print label</button>
@@ -78,10 +84,30 @@ body{background:#fff}.no-print{display:none!important}.print-only{display:block}
 function v(id){return document.getElementById(id).value}
 function e(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 
+function fieldParams(){
+ const p=new URLSearchParams();
+ p.set('type',v('type'));
+ if(v('customer'))p.set('customer',v('customer'));
+ p.set('id',v('id'));
+ p.set('appliance',v('appliance'));
+ if(v('location'))p.set('location',v('location'));
+ p.set('date',v('date'));
+ p.set('tester',v('tester'));
+ if(v('notes'))p.set('notes',v('notes'));
+ if(v('code'))p.set('code',v('code'));
+ return p;
+}
+
 function buildQrText(){
  const mode=v('qrmode');
  if(mode==='none') return '';
  if(mode==='ref') return v('code');
+ if(mode==='link'){
+  const base=v('pageurl').trim();
+  if(!base) return '';
+  const sep=base.includes('?')?'&':'?';
+  return base+sep+fieldParams().toString();
+ }
  const t=v('type'), badge={pass:'PASS',fail:'FAIL - DO NOT USE',visual:'VISUAL INSPECTION',advisory:'ADVISORY'}[t];
  const lines=[
   'PAT TEST RECORD',
@@ -130,17 +156,49 @@ async function updatePreview(){
  ${v('code')?'<br><b>Code:</b> '+e(v('code')):''}
  </div></div>`;
 
+ const mode=v('qrmode');
  const qrText=buildQrText();
  const dataUrl=await makeQrDataUrl(qrText);
- const qrBlock = dataUrl
-  ? `<div class="qr-wrap"><img src="${dataUrl}" alt="QR code"><div class="qr-cap">${v('qrmode')==='ref'?'Scan for reference':'Scan for full record'}</div></div>`
-  : '';
+ const caps={link:'Scan to reopen, pre-filled',full:'Scan for full record',ref:'Scan for reference'};
+ let qrBlock='';
+ if(dataUrl){
+  qrBlock=`<div class="qr-wrap"><img src="${dataUrl}" alt="QR code"><div class="qr-cap">${caps[mode]||''}</div></div>`;
+ } else if(mode==='link'){
+  qrBlock='<div class="qr-wrap"><div class="qr-cap">Enter a hosted URL to generate this QR code</div></div>';
+ }
 
  const html=`<div class="label ${t}">${meta}${qrBlock}</div>`;
  document.getElementById('preview').innerHTML=html;
  document.getElementById('printLabel').innerHTML=html.replace('class="label','class="print-label label');
 }
-document.getElementById('date').value=new Date().toISOString().slice(0,10);
+function onPageUrlChange(){
+ try{localStorage.setItem('patLabelPageUrl',v('pageurl'));}catch(err){}
+ updatePreview();
+}
+
+function prefillFromUrlIfPresent(){
+ const p=new URLSearchParams(window.location.search);
+ if(![...p.keys()].length) return false;
+ if(p.has('type'))document.getElementById('type').value=p.get('type');
+ if(p.has('customer'))document.getElementById('customer').value=p.get('customer');
+ if(p.has('id'))document.getElementById('id').value=p.get('id');
+ if(p.has('appliance'))document.getElementById('appliance').value=p.get('appliance');
+ if(p.has('location'))document.getElementById('location').value=p.get('location');
+ if(p.has('date'))document.getElementById('date').value=p.get('date');
+ if(p.has('tester'))document.getElementById('tester').value=p.get('tester');
+ if(p.has('notes'))document.getElementById('notes').value=p.get('notes');
+ if(p.has('code'))document.getElementById('code').value=p.get('code');
+ return true;
+}
+
+const opened=prefillFromUrlIfPresent();
+if(!opened){
+ document.getElementById('date').value=new Date().toISOString().slice(0,10);
+}
+try{
+ const saved=localStorage.getItem('patLabelPageUrl');
+ if(saved) document.getElementById('pageurl').value=saved;
+}catch(err){}
 updatePreview();
 </script>
 </body></html>
