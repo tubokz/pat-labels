@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PAT Colour Label Designer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#f3f4f6;color:#222}
+header{background:#202124;color:#fff;padding:16px}
+main{max-width:1050px;margin:auto;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 8px #0001}
+h1{margin:0;font-size:21px}h2{font-size:18px}
+label{display:block;font-weight:700;margin:9px 0 4px}
+input,select,textarea,button{width:100%;box-sizing:border-box;padding:10px;border:1px solid #bbb;border-radius:7px;font-size:15px}
+textarea{min-height:65px;resize:vertical}
+button{background:#202124;color:#fff;border:0;margin-top:9px;cursor:pointer}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.preview{display:flex;justify-content:center;align-items:center;min-height:350px}
+.label{width:360px;min-height:180px;padding:14px;box-sizing:border-box;border:3px solid #222;border-radius:8px;background:#fff;display:flex;gap:12px;justify-content:space-between}
+.label.pass{border-color:#16833b}.label.fail{border-color:#b51d1d}.label.visual{border-color:#b58a00}.label.advisory{border-color:#d65f00}
+.badge{display:inline-block;padding:5px 9px;border-radius:5px;font-weight:bold;margin-bottom:6px}
+.pass .badge{background:#dff3e6;color:#11662f}.fail .badge{background:#ffdede;color:#8d1111}.visual .badge{background:#fff0b8;color:#795d00}.advisory .badge{background:#ffe1cf;color:#963b00}
+.title{font-size:21px;font-weight:800;margin-bottom:8px}.meta{font-size:13px;line-height:1.55}.small{font-size:12px;color:#666}
+.meta-wrap{flex:1;min-width:0}
+.qr-wrap{width:92px;flex:0 0 auto;text-align:center}
+.qr-wrap img{width:84px;height:84px;image-rendering:pixelated}
+.qr-cap{font-size:9px;color:#555;margin-top:3px;word-break:break-all}
+.print-only{display:none}
+:root{--tape-mm:25;--label-len-mm:50}
+.records{grid-column:1/-1}
+.records table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.records th,.records td{text-align:left;padding:7px 6px;border-bottom:1px solid #eee;white-space:nowrap}
+.records td.notes-cell{white-space:normal;max-width:220px}
+.records th{color:#555;font-size:11px;text-transform:uppercase}
+.records .rowbtn{width:auto;display:inline-block;padding:4px 9px;font-size:12px;margin:0 3px 0 0;border-radius:5px}
+.records .rowbtn.del{background:#b51d1d}
+.records .tablewrap{overflow-x:auto}
+.records .toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.records .toolbar input{width:auto;flex:1;min-width:160px;margin-top:0}
+.records .toolbar button{width:auto;margin-top:0}
+.badge-mini{display:inline-block;padding:2px 7px;border-radius:5px;font-weight:bold;font-size:11px}
+.badge-mini.pass{background:#dff3e6;color:#11662f}.badge-mini.fail{background:#ffdede;color:#8d1111}.badge-mini.visual{background:#fff0b8;color:#795d00}.badge-mini.advisory{background:#ffe1cf;color:#963b00}
+@media(max-width:800px){main{grid-template-columns:1fr}.label{width:100%;max-width:360px}}
+@media print{
+body{background:#fff}.no-print{display:none!important}.print-only{display:block}
+@page{size:calc(var(--label-len-mm) * 1mm) calc(var(--tape-mm) * 1mm);margin:0}
+.print-label{height:calc(var(--tape-mm) * 1mm);width:calc(var(--label-len-mm) * 1mm);padding:calc(var(--tape-mm) * 0.08mm) calc(var(--tape-mm) * 0.12mm);box-sizing:border-box;font-family:Arial;display:flex;align-items:center;justify-content:space-between;gap:calc(var(--tape-mm) * 0.12mm);overflow:hidden}
+.print-label .meta-wrap{white-space:nowrap;overflow:hidden}
+.print-label .badge{font-size:calc(var(--tape-mm) * 0.22mm);padding:calc(var(--tape-mm)*0.04mm) calc(var(--tape-mm)*0.08mm);margin-bottom:calc(var(--tape-mm)*0.05mm)}
+.print-label .title{font-size:calc(var(--tape-mm) * 0.26mm);margin-bottom:calc(var(--tape-mm)*0.05mm);white-space:nowrap}
+.print-label .meta{font-size:calc(var(--tape-mm) * 0.16mm);line-height:1.25;white-space:nowrap}
+.print-label .qr-wrap{flex:0 0 auto;width:auto}
+.print-label .qr-wrap img{height:calc((var(--tape-mm) - 4) * 1mm);width:calc((var(--tape-mm) - 4) * 1mm)}
+.print-label .qr-cap{display:none}
+}
+</style>
+</head>
+<body>
+<header><h1>PAT Colour Label Designer — SMARTPAT / Brother VC-500W</h1></header>
+<main class="no-print">
+<section class="card">
+<h2>Label information</h2>
+<label>Label type</label>
+<select id="type" onchange="updatePreview()">
+<option value="pass">PASS</option>
+<option value="fail">FAIL — DO NOT USE</option>
+<option value="visual">VISUAL INSPECTION</option>
+<option value="advisory">ADVISORY</option>
+</select>
+<label>Customer / Company (optional)</label><input id="customer" oninput="updatePreview()" placeholder="e.g. ABC Engineering">
+<div class="row">
+<div><label>Appliance ID</label><input id="id" oninput="updatePreview()" placeholder="ABC-00482"></div>
+<div><label>Tester</label><input id="tester" oninput="updatePreview()" placeholder="GH"></div>
+</div>
+<label>Appliance description</label><input id="appliance" oninput="updatePreview()" placeholder="Bosch drill">
+<div class="row">
+<div><label>Date</label><input id="date" type="date" onchange="updatePreview()"></div>
+<div><label>Location (optional)</label><input id="location" oninput="updatePreview()" placeholder="Workshop 2"></div>
+</div>
+<label>Failure / advisory / notes</label><textarea id="notes" oninput="updatePreview()" placeholder="Leave blank when not required"></textarea>
+<label>QR / barcode reference (optional)</label><input id="code" oninput="updatePreview()" placeholder="Appliance ID or record reference">
+<label>QR code content</label>
+<select id="qrmode" onchange="updatePreview()">
+<option value="link">Link to this tool (scan re-opens this page, pre-filled)</option>
+<option value="full">Full test record as text (readable offline, no hosting needed)</option>
+<option value="ref">Reference code only (whatever is typed above)</option>
+<option value="none">No QR code</option>
+</select>
+<div id="hostedUrlWrap">
+<label>Hosted URL of this page (required for "Link to this tool")</label>
+<input id="pageurl" oninput="onPageUrlChange()" placeholder="https://yoursite.com/pat-label.html">
+<p class="small" id="hostedUrlNote">Host this HTML file somewhere with a fixed web address (your own site, GitHub Pages, etc.), then paste that address here. It's saved in this browser so you only need to enter it once. Scanning the QR will re-open that address with this record's details in the link, and the page will auto-fill the form.</p>
+</div>
+<p class="small">"Full test record" bakes every field on this form into the QR code itself, so scanning it on a future visit shows the full result even offline — nothing is stored on a server.</p>
+<label>Tape width (Brother CZ tape in the VC-500W)</label>
+<select id="tapemm" onchange="onSizeChange()">
+<option value="12">12mm</option>
+<option value="19">19mm</option>
+<option value="25" selected>25mm</option>
+<option value="36">36mm</option>
+<option value="50">50mm</option>
+<option value="62">62mm</option>
+</select>
+<label>Label length (mm)</label>
+<input id="labelmm" type="number" min="15" max="200" step="1" value="50" oninput="onSizeChange()">
+<p class="small" id="tapeNote"></p>
+<button onclick="updatePreview()">Update preview</button>
+<button onclick="saveRecord();window.print()">Print label</button>
+<button onclick="saveRecord()" style="background:#3a5a3f">Save record (no print)</button>
+<p class="small">No next-test/retest date is included. Printed label text is condensed to fit narrow tape — scan the QR code for the full record. Printing also saves this entry below for your records.</p>
+</section>
+<section class="card preview"><div id="preview"></div></section>
+<section class="card records no-print">
+<h2>Saved test records <span class="small" id="recordCount"></span></h2>
+<p class="small">Saved in this browser only — export to CSV regularly to back up or share your records, and to keep records if you switch device or browser.</p>
+<div class="toolbar">
+<input id="recordSearch" placeholder="Search by ID, appliance, customer or tester..." oninput="renderRecords()">
+<button onclick="exportCsv()" style="background:#3a5a3f">Export CSV</button>
+<button onclick="clearAllRecords()" style="background:#8d1111">Clear all</button>
+</div>
+<div class="tablewrap"><table>
+<thead><tr><th>Date</th><th>Result</th><th>ID</th><th>Appliance</th><th>Customer</th><th>Tester</th><th>Notes</th><th></th></tr></thead>
+<tbody id="recordsBody"></tbody>
+</table></div>
+</section>
+</main>
+<div class="print-only"><div id="printLabel"></div></div>
+<script>
+function v(id){return document.getElementById(id).value}
+function e(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+function fieldParams(){
+ const p=new URLSearchParams();
+ p.set('type',v('type'));
+ if(v('customer'))p.set('customer',v('customer'));
+ p.set('id',v('id'));
+ p.set('appliance',v('appliance'));
+ if(v('location'))p.set('location',v('location'));
+ p.set('date',v('date'));
+ p.set('tester',v('tester'));
+ if(v('notes'))p.set('notes',v('notes'));
+ if(v('code'))p.set('code',v('code'));
+ return p;
+}
+
+function buildQrText(){
+ const mode=v('qrmode');
+ if(mode==='none') return '';
+ if(mode==='ref') return v('code');
+ if(mode==='link'){
+  const base=v('pageurl').trim();
+  if(!base) return '';
+  const sep=base.includes('?')?'&':'?';
+  return base+sep+fieldParams().toString();
+ }
+ const t=v('type'), badge={pass:'PASS',fail:'FAIL - DO NOT USE',visual:'VISUAL INSPECTION',advisory:'ADVISORY'}[t];
+ const lines=[
+  'PAT TEST RECORD',
+  'Result: '+badge,
+  v('customer')?('Customer: '+v('customer')):null,
+  'Appliance ID: '+v('id'),
+  'Appliance: '+v('appliance'),
+  v('location')?('Location: '+v('location')):null,
+  'Date: '+v('date'),
+  'Tester: '+v('tester'),
+  v('notes')?('Notes: '+v('notes')):null,
+  v('code')?('Ref: '+v('code')):null
+ ].filter(Boolean);
+ return lines.join('\n');
+}
+
+// Renders a QR code offscreen and returns a PNG data URL
+function makeQrDataUrl(text){
+ return new Promise((resolve)=>{
+  if(!text || typeof QRCode==='undefined'){resolve('');return;}
+  const holder=document.createElement('div');
+  holder.style.position='absolute';holder.style.left='-9999px';
+  document.body.appendChild(holder);
+  try{
+   new QRCode(holder,{text:text,width:200,height:200,correctLevel:QRCode.CorrectLevel.M});
+  }catch(err){document.body.removeChild(holder);resolve('');return;}
+  setTimeout(()=>{
+   const canvas=holder.querySelector('canvas');
+   const url=canvas?canvas.toDataURL('image/png'):'';
+   document.body.removeChild(holder);
+   resolve(url);
+  },30);
+ });
+}
+
+function titleBadge(){
+ const t=v('type');
+ return {
+  title:{pass:'PAT TESTED — PASS',fail:'FAIL — DO NOT USE',visual:'VISUAL INSPECTION',advisory:'ADVISORY'}[t],
+  badge:{pass:'PASS',fail:'FAIL',visual:'VISUAL',advisory:'ADVISORY'}[t]
+ };
+}
+
+// Full detail block — used for the on-screen preview always, and for print on wide tape (50mm+)
+function buildFullMeta(){
+ const {title,badge}=titleBadge();
+ return `<div class="meta-wrap"><div class="badge">${badge}</div><div class="title">${title}</div><div class="meta">
+ ${v('customer')?'<b>'+e(v('customer'))+'</b><br>':''}
+ <b>Appliance ID:</b> ${e(v('id'))}<br>
+ <b>Appliance:</b> ${e(v('appliance'))}<br>
+ ${v('location')?'<b>Location:</b> '+e(v('location'))+'<br>':''}
+ <b>Date:</b> ${e(v('date'))}<br><b>Tester:</b> ${e(v('tester'))}
+ ${v('notes')?'<br><b>Notes:</b> '+e(v('notes')):''}
+ ${v('code')?'<br><b>Code:</b> '+e(v('code')):''}
+ </div></div>`;
+}
+
+// Condensed block for print — fits on the back of a UK 13A plug.
+// Only Result, Appliance ID, Test Date, and Tested By. Everything else lives in the QR code.
+function buildPrintMeta(){
+ const {badge}=titleBadge();
+ return `<div class="meta-wrap"><div class="badge">${badge}</div><div class="meta"><b>ID:</b> ${e(v('id'))}<br><b>Date:</b> ${e(v('date'))}<br><b>By:</b> ${e(v('tester'))}</div></div>`;
+}
+
+async function updatePreview(){
+ const t=v('type');
+ const tapeMm=parseInt(v('tapemm'),10)||25;
+ const labelMm=parseInt(v('labelmm'),10)||50;
+ document.documentElement.style.setProperty('--tape-mm', tapeMm);
+ document.documentElement.style.setProperty('--label-len-mm', labelMm);
+
+ const previewMeta=buildFullMeta();
+ const printMeta=buildPrintMeta();
+
+ const mode=v('qrmode');
+ const qrText=buildQrText();
+ const dataUrl=await makeQrDataUrl(qrText);
+ const caps={link:'Scan to reopen, pre-filled',full:'Scan for full record',ref:'Scan for reference'};
+ let qrBlock='';
+ if(dataUrl){
+  qrBlock=`<div class="qr-wrap"><img src="${dataUrl}" alt="QR code"><div class="qr-cap">${caps[mode]||''}</div></div>`;
+ } else if(mode==='link'){
+  qrBlock='<div class="qr-wrap"><div class="qr-cap">Enter a hosted URL to generate this QR code</div></div>';
+ }
+
+ document.getElementById('preview').innerHTML=`<div class="label ${t}">${previewMeta}${qrBlock}</div>`;
+ document.getElementById('printLabel').innerHTML=`<div class="print-label label ${t}">${printMeta}${qrBlock}</div>`;
+
+ const tapeNote=document.getElementById('tapeNote');
+ if(tapeNote){
+  tapeNote.textContent = 'Printed label shows only Result, Appliance ID, Date and Tested By, sized to fit the back of a UK 13A plug — full details (customer, location, notes, code) are still in the QR code.';
+ }
+}
+
+function onSizeChange(){
+ try{
+  localStorage.setItem('patLabelTapeMm', v('tapemm'));
+  localStorage.setItem('patLabelLenMm', v('labelmm'));
+ }catch(err){}
+ updatePreview();
+}
+function onPageUrlChange(){
+ try{localStorage.setItem('patLabelPageUrl',v('pageurl'));}catch(err){}
+ updatePreview();
+}
+
+// ---- Saved test records (kept in this browser's localStorage) ----
+const RECORDS_KEY='patLabelRecords';
+
+function loadRecords(){
+ try{
+  const raw=localStorage.getItem(RECORDS_KEY);
+  return raw ? JSON.parse(raw) : [];
+ }catch(err){return [];}
+}
+
+function persistRecords(list){
+ try{localStorage.setItem(RECORDS_KEY, JSON.stringify(list));}catch(err){
+  alert('Could not save — your browser storage may be full or disabled.');
+ }
+}
+
+function saveRecord(){
+ const rec={
+  savedAt:new Date().toISOString(),
+  type:v('type'), customer:v('customer'), id:v('id'), appliance:v('appliance'),
+  location:v('location'), date:v('date'), tester:v('tester'), notes:v('notes'), code:v('code')
+ };
+ const list=loadRecords();
+ list.push(rec);
+ persistRecords(list);
+ renderRecords();
+}
+
+function deleteRecord(idx){
+ if(!confirm('Delete this saved record? This cannot be undone.')) return;
+ const list=loadRecords();
+ list.splice(idx,1);
+ persistRecords(list);
+ renderRecords();
+}
+
+function clearAllRecords(){
+ if(!confirm('Delete ALL saved records from this browser? This cannot be undone. Export a CSV first if you want a backup.')) return;
+ persistRecords([]);
+ renderRecords();
+}
+
+function loadRecordIntoForm(idx){
+ const list=loadRecords();
+ const r=list[idx];
+ if(!r) return;
+ document.getElementById('type').value=r.type||'pass';
+ document.getElementById('customer').value=r.customer||'';
+ document.getElementById('id').value=r.id||'';
+ document.getElementById('appliance').value=r.appliance||'';
+ document.getElementById('location').value=r.location||'';
+ document.getElementById('date').value=r.date||'';
+ document.getElementById('tester').value=r.tester||'';
+ document.getElementById('notes').value=r.notes||'';
+ document.getElementById('code').value=r.code||'';
+ updatePreview();
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function csvEscape(s){
+ s=String(s??'');
+ return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
+}
+
+function exportCsv(){
+ const list=loadRecords();
+ const cols=['savedAt','date','type','id','appliance','customer','location','tester','notes','code'];
+ const header=['Saved At','Test Date','Result','Appliance ID','Appliance','Customer','Location','Tester','Notes','Code'];
+ const rows=[header.join(',')];
+ list.forEach(r=>rows.push(cols.map(c=>csvEscape(r[c])).join(',')));
+ const blob=new Blob([rows.join('\n')],{type:'text/csv'});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url; a.download='pat-test-records-'+new Date().toISOString().slice(0,10)+'.csv';
+ document.body.appendChild(a); a.click(); document.body.removeChild(a);
+ URL.revokeObjectURL(url);
+}
+
+function renderRecords(){
+ const body=document.getElementById('recordsBody');
+ const countEl=document.getElementById('recordCount');
+ if(!body) return;
+ const list=loadRecords();
+ const q=(v('recordSearch')||'').toLowerCase();
+ const filtered=list
+  .map((r,i)=>({r,i}))
+  .filter(({r})=>!q || [r.id,r.appliance,r.customer,r.tester].some(f=>(f||'').toLowerCase().includes(q)))
+  .sort((a,b)=>(b.r.savedAt||'').localeCompare(a.r.savedAt||''));
+
+ countEl.textContent = list.length ? `(${list.length} saved)` : '';
+
+ if(!filtered.length){
+  body.innerHTML=`<tr><td colspan="8" class="small">No saved records ${q?'match that search':'yet — click "Save record" or "Print label" to add one'}.</td></tr>`;
+  return;
+ }
+
+ body.innerHTML=filtered.map(({r,i})=>`<tr>
+  <td>${e(r.date)}</td>
+  <td><span class="badge-mini ${e(r.type)}">${{pass:'PASS',fail:'FAIL',visual:'VISUAL',advisory:'ADVISORY'}[r.type]||''}</span></td>
+  <td>${e(r.id)}</td>
+  <td>${e(r.appliance)}</td>
+  <td>${e(r.customer)}</td>
+  <td>${e(r.tester)}</td>
+  <td class="notes-cell">${e(r.notes)}</td>
+  <td>
+   <button class="rowbtn" onclick="loadRecordIntoForm(${i})">Load</button>
+   <button class="rowbtn del" onclick="deleteRecord(${i})">Delete</button>
+  </td>
+ </tr>`).join('');
+}
+
+function prefillFromUrlIfPresent(){
+ const p=new URLSearchParams(window.location.search);
+ if(![...p.keys()].length) return false;
+ if(p.has('type'))document.getElementById('type').value=p.get('type');
+ if(p.has('customer'))document.getElementById('customer').value=p.get('customer');
+ if(p.has('id'))document.getElementById('id').value=p.get('id');
+ if(p.has('appliance'))document.getElementById('appliance').value=p.get('appliance');
+ if(p.has('location'))document.getElementById('location').value=p.get('location');
+ if(p.has('date'))document.getElementById('date').value=p.get('date');
+ if(p.has('tester'))document.getElementById('tester').value=p.get('tester');
+ if(p.has('notes'))document.getElementById('notes').value=p.get('notes');
+ if(p.has('code'))document.getElementById('code').value=p.get('code');
+ return true;
+}
+
+const opened=prefillFromUrlIfPresent();
+if(!opened){
+ document.getElementById('date').value=new Date().toISOString().slice(0,10);
+}
+try{
+ const saved=localStorage.getItem('patLabelPageUrl');
+ if(saved) document.getElementById('pageurl').value=saved;
+ const savedTape=localStorage.getItem('patLabelTapeMm');
+ if(savedTape) document.getElementById('tapemm').value=savedTape;
+ const savedLen=localStorage.getItem('patLabelLenMm');
+ if(savedLen) document.getElementById('labelmm').value=savedLen;
+}catch(err){}
+updatePreview();
+renderRecords();
+</script>
+</body></html>
